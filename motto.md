@@ -1,1 +1,1 @@
-Our motto: ship it
+Our motto: automate the boring parts
