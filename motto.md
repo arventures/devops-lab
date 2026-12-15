@@ -1,1 +1,1 @@
-Our motto: ship it
+Our motto: small changes, often
