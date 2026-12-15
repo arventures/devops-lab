@@ -1,1 +1,1 @@
-Our motto: automate the boring parts
+Our motto: small changes, often
