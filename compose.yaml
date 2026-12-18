@@ -1,0 +1,43 @@
+# shop-status and a database, for trying the app on your machine. Not for production.
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_PASSWORD: dev-only
+      POSTGRES_DB: shop
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "shop"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  migrate:
+    image: postgres:18
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGPASSWORD: dev-only
+      PGDATABASE: shop
+    volumes:
+      - ./scripts:/work/scripts:ro
+      - ./migrations:/work/migrations:ro
+    working_dir: /work
+    command: ["bash", "scripts/migrate.sh"]
+
+  app:
+    build: ./app
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql://postgres:dev-only@db:5432/shop
+    ports:
+      - "8000:8000"
+
+volumes:
+  db-data:
