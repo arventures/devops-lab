@@ -1,0 +1,44 @@
+name: Image
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  packages: write
+env:
+  # Trivy, pinned by digest: a tag can be moved to other code, a digest can't.
+  TRIVY: ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the image
+        run: |
+          docker build \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            -t shop-status:ci app
+      - name: Scan it
+        run: |
+          docker save shop-status:ci -o "$RUNNER_TEMP/image.tar"
+          scan() {
+            docker run --rm -v "$RUNNER_TEMP:/work" -v "$RUNNER_TEMP/trivy-cache:/root/.cache" "$TRIVY" \
+              image --input /work/image.tar --ignore-unfixed --no-progress "$@"
+          }
+          # The report: everything HIGH or CRITICAL that has a fix.
+          scan --severity HIGH,CRITICAL
+          # The gate: fail on any CRITICAL vulnerability that has a fix.
+          scan --severity CRITICAL --exit-code 1
+      - name: Push it to ghcr.io
+        if: github.event_name == 'push'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/shop-status
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag shop-status:ci "$image:sha-${GITHUB_SHA::7}"
+          docker tag shop-status:ci "$image:latest"
+          docker push "$image:sha-${GITHUB_SHA::7}"
+          docker push "$image:latest"
