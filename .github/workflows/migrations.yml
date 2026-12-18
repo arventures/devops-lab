@@ -1,0 +1,37 @@
+name: Migrations
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    # A Postgres just for this run. Its password isn't a secret: the database lives for a minute,
+    # can't be reached from outside the job, and holds no real data.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: ci-only
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v7
+      - name: Apply every migration to an empty database
+        run: bash scripts/migrate.sh
+      - name: Apply them again, which must change nothing
+        run: |
+          bash scripts/migrate.sh | tee second-run.txt
+          if grep -q '^applying' second-run.txt; then echo "::error::a migration was applied twice"; exit 1; fi
+      - name: Show the tables
+        run: psql -X -c '\d'
